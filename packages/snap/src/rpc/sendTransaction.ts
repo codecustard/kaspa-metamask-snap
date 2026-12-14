@@ -6,9 +6,41 @@ import { getWallet } from '../util/wallet';
 export type SendTransactionParams = {
   to?: string;
   amount?: string;
-  fromPrivateKey?: string;
   [key: string]: any;
 };
+
+/** Fixed network fee used for sends, in sompi. */
+export const SEND_FEE_SOMPI = '5000';
+
+/**
+ * Check the recipient and amount of a send request. Nothing is defaulted:
+ * a send without a valid recipient and a positive amount is refused.
+ *
+ * @param params - Raw send parameters
+ * @returns The checked recipient and amount, or an error message
+ */
+export function validateSendParams(
+  params: SendTransactionParams | undefined | null,
+): { to: string; amount: string } | { error: string } {
+  const to = params?.to;
+  const amount = params?.amount;
+
+  if (typeof to !== 'string' || !HoosatUtils.isValidAddress(to)) {
+    return { error: 'A valid Hoosat recipient address is required.' };
+  }
+
+  if (
+    typeof amount !== 'string' ||
+    !/^\d+(\.\d{1,8})?$/u.test(amount) ||
+    Number(amount) <= 0
+  ) {
+    return {
+      error: 'A positive amount (up to 8 decimal places) is required.',
+    };
+  }
+
+  return { to, amount };
+}
 
 export type SendTransactionResult = {
   success: boolean;
@@ -26,11 +58,14 @@ export type SendTransactionResult = {
 export async function sendTransaction(
   params: SendTransactionParams,
 ): Promise<SendTransactionResult> {
+  const checked = validateSendParams(params);
+  if ('error' in checked) {
+    return { success: false, error: checked.error };
+  }
+
   try {
     const wallet = await getWallet();
-    const amount = params.amount ?? '0.1';
-    const recipientAddress =
-      params.to ?? 'hoosat:qr1234567890abcdef1234567890abcdef12345678';
+    const { amount, to: recipientAddress } = checked;
 
     // Get UTXOs using SDK
     const utxos = await client.getUtxos([wallet.address]);
@@ -55,7 +90,7 @@ export async function sendTransaction(
     // Add outputs and change
     builder
       .addOutput(recipientAddress, HoosatUtils.amountToSompi(amount))
-      .setFee('5000')
+      .setFee(SEND_FEE_SOMPI)
       .addChangeOutput(wallet.address);
 
     // Sign the transaction
@@ -90,60 +125,6 @@ export async function sendTransaction(
     return {
       success: false,
       error: `Transaction failed: ${error instanceof Error ? error.message : String(error)}.${debugInfo}`,
-    };
-  }
-}
-
-/**
- * Test TxBuilder functionality
- *
- * @returns Promise that resolves to send transaction result
- */
-export async function testTxBuilder(): Promise<SendTransactionResult> {
-  try {
-    const wallet = await getWallet();
-
-    // Fetch UTXOs
-    const utxosResponse = await fetch(
-      `https://proxy.hoosat.net/api/v1/address/utxos`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ addresses: [wallet.address] }),
-      },
-    );
-    const utxosResult = await utxosResponse.json();
-
-    if (
-      !utxosResult.success ||
-      !utxosResult.data?.utxos ||
-      utxosResult.data.utxos.length === 0
-    ) {
-      return {
-        success: false,
-        error: `No UTXOs available for test`,
-      };
-    }
-
-    // Try to isolate the HoosatTxBuilder issue
-    try {
-      // eslint-disable-next-line no-new
-      new HoosatTxBuilder();
-      // Builder created successfully for testing
-      return {
-        success: true,
-        error: 'TxBuilder created successfully - no immediate error',
-      };
-    } catch (builderError) {
-      return {
-        success: false,
-        error: `TxBuilder creation failed: ${builderError instanceof Error ? builderError.message : 'Unknown error'}`,
-      };
-    }
-  } catch (error) {
-    return {
-      success: false,
-      error: `Test failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
     };
   }
 }

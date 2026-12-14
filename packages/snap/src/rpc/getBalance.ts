@@ -10,13 +10,6 @@ export type BalanceResult = {
   [key: string]: any;
 };
 
-export type DebugBalanceResult = {
-  address: string;
-  rawBalance: string;
-  isRealAddress: boolean;
-  [key: string]: any;
-};
-
 /**
  * Get balance for an address
  *
@@ -44,29 +37,5 @@ export async function getBalance(address?: string): Promise<BalanceResult> {
       confirmed: '0.00000000',
       unconfirmed: '0.00000000',
     };
-  }
-}
-
-/**
- * Debug balance call for troubleshooting
- *
- * @returns Promise that resolves to debug balance result or error
- */
-export async function debugBalance(): Promise<
-  DebugBalanceResult | { error: string }
-> {
-  try {
-    const wallet = await getWallet();
-    const balanceResult = await client.getBalance(wallet.address);
-
-    return {
-      address: wallet.address,
-      rawBalance: JSON.stringify(balanceResult),
-      isRealAddress:
-        wallet.address.startsWith('hoosat:') &&
-        !wallet.address.includes('qr1234'),
-    };
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : 'Unknown error' };
   }
 }
