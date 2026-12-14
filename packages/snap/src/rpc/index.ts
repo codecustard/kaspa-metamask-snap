@@ -3,4 +3,4 @@ export * from './sendTransaction';
 export * from './generateAddress';
 export * from './getTransactions';
 export * from './getUtxos';
-export * from './stateManagement';
+export * from './requestSend';

@@ -179,15 +179,17 @@ describe('RPC Methods', () => {
       expect(result).toHaveProperty('error');
     });
 
-    it('should use default values for missing parameters', async () => {
+    it('should refuse a send without a recipient or amount', async () => {
       mockClient.submitTransaction.mockResolvedValue({
         transactionId: 'default-tx-id',
       });
 
       const result = await sendTransaction({});
 
-      // Should not throw and should handle defaults
-      expect(result).toHaveProperty('success');
+      // Nothing is defaulted: no recipient and amount, no transaction
+      expect(result.success).toBe(false);
+      expect(result).toHaveProperty('error');
+      expect(mockClient.submitTransaction).not.toHaveBeenCalled();
     });
   });
 });

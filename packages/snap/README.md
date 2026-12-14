@@ -87,7 +87,10 @@ const balance = await ethereum.request({
 
 ### `sendTransaction`
 
-Send HTN tokens to an address.
+Send HTN tokens to an address. `to` and `amount` are required. The user is
+shown a confirmation dialog (requesting site, recipient, amount and fee) and
+must approve it; if they decline, the request is rejected with the standard
+"user rejected" error (code 4001) and nothing is signed.
 
 ```javascript
 const result = await ethereum.request({

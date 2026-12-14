@@ -2,33 +2,27 @@ import type { OnRpcRequestHandler } from '@metamask/snaps-sdk';
 
 import {
   getBalance,
-  debugBalance,
-  sendTransaction,
+  requestSendTransaction,
   generateAddress,
   getTransactions,
   getUtxos,
-  testTxBuilder,
-  clearWallet,
 } from '../rpc';
 
-export const onRpcRequest: OnRpcRequestHandler = async ({ request }) => {
+// Every method here can be called by any connected website. A method that
+// moves funds or changes wallet state must ask the user first (see
+// requestSendTransaction); __tests__/rpc-guard.test.ts enforces this.
+export const onRpcRequest: OnRpcRequestHandler = async ({
+  origin,
+  request,
+}) => {
   const params = request.params as any;
 
   switch (request.method) {
-    case 'clearWallet':
-      return await clearWallet();
-
-    case 'debugBalance':
-      return await debugBalance();
-
     case 'getBalance':
       return await getBalance(params?.address);
 
-    case 'testTxBuilder':
-      return await testTxBuilder();
-
     case 'sendTransaction':
-      return await sendTransaction(params);
+      return await requestSendTransaction(origin, params);
 
     case 'getTransactions':
       return await getTransactions();

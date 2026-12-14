@@ -25,6 +25,10 @@ global.console = {
 // Mock HoosatSDK
 jest.mock('hoosat-sdk-web', () => ({
   HoosatUtils: {
+    isValidAddress: jest.fn(
+      (address: unknown) =>
+        typeof address === 'string' && /^hoosat:[a-z0-9]{20,}$/u.test(address),
+    ),
     sompiToAmount: jest.fn((amount: string) => {
       // Convert sompi to HTN (divide by 100000000)
       const sompi = parseInt(amount, 10);
