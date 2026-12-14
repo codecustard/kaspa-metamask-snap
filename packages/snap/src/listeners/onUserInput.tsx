@@ -10,6 +10,7 @@ import {
 } from '@metamask/snaps-sdk/jsx';
 import { HoosatUtils } from 'hoosat-sdk-web';
 
+import { handleKaspaButton, isKaspaEvent } from '../kaspa/ui';
 import {
   compoundTransaction,
   shouldSuggestCompound,
@@ -86,6 +87,15 @@ export const onUserInput: OnUserInputHandler = async ({
   event,
   context,
 }) => {
+  // Kaspa screens are handled on their own, separate from the Hoosat flow.
+  const eventName = event.name;
+  if (typeof eventName === 'string' && isKaspaEvent(eventName)) {
+    if (event.type === UserInputEventType.ButtonClickEvent) {
+      await handleKaspaButton(id, eventName, context);
+    }
+    return;
+  }
+
   if (
     event.type === UserInputEventType.ButtonClickEvent ||
     event.type === UserInputEventType.InputChangeEvent

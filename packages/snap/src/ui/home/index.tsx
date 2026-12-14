@@ -80,6 +80,7 @@ export function home(props: HomeProps) {
           <CTA icon="refresh" name="refreshBalances" label="Refresh" />
         </Box>
 
+        <Button name="kaspaHome">Switch to Kaspa wallet</Button>
         <Box direction="horizontal" alignment="space-between">
           <Heading size="md">Recent Transactions</Heading>
           <Button name="viewAllTransactions" variant="primary">
