@@ -1,5 +1,5 @@
 {
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Metamask Snap for Hoosat Network",
   "proposedName": "Hoosnap - Hoosat Wallet",
   "repository": {
@@ -7,7 +7,7 @@
     "url": "https://github.com/codecustard/kaspa-metamask-snap.git"
   },
   "source": {
-    "shasum": "udr55ef2IhhgnseqHiKT4NBXSIuf1SrSxzNKpY8Wcd4=",
+    "shasum": "WHQxRzNhBnazdPJqbbHrguDXrqXmNJ0NDWjxaAzU/FU=",
     "location": {
       "npm": {
         "filePath": "dist/bundle.js",
