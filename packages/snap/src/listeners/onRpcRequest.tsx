@@ -12,10 +12,11 @@ import {
   getTransactions,
   getUtxos,
 } from '../rpc';
+import { requestSuiSend, suiGetAddress, suiGetBalance } from '../sui/rpc';
 
 // Every method here can be called by any connected website. A method that
-// moves funds must ask the user first (see requestSendTransaction and
-// requestKaspaSend); __tests__/rpc-guard.test.ts enforces this.
+// moves funds must ask the user first (see requestSendTransaction,
+// requestKaspaSend and requestSuiSend); __tests__/rpc-guard.test.ts enforces this.
 export const onRpcRequest: OnRpcRequestHandler = async ({
   origin,
   request,
@@ -46,6 +47,15 @@ export const onRpcRequest: OnRpcRequestHandler = async ({
 
     case 'kaspa_sendTransaction':
       return await requestKaspaSend(origin, params);
+
+    case 'sui_getAddress':
+      return await suiGetAddress(params);
+
+    case 'sui_getBalance':
+      return await suiGetBalance(params);
+
+    case 'sui_sendTransaction':
+      return await requestSuiSend(origin, params);
 
     default:
       throw new Error('Method not found in the snap onRpcRequest.');

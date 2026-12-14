@@ -18,6 +18,7 @@ import {
 import { getAllTransactions } from '../rpc/getAllTransactions';
 import { getTransactionDetails } from '../rpc/getTransactionDetails';
 import { getTransactions } from '../rpc/getTransactions';
+import { handleSuiButton, isSuiEvent } from '../sui/ui';
 import {
   send,
   receive,
@@ -92,6 +93,14 @@ export const onUserInput: OnUserInputHandler = async ({
   if (typeof eventName === 'string' && isKaspaEvent(eventName)) {
     if (event.type === UserInputEventType.ButtonClickEvent) {
       await handleKaspaButton(id, eventName, context);
+    }
+    return;
+  }
+
+  // So are the Sui screens.
+  if (typeof eventName === 'string' && isSuiEvent(eventName)) {
+    if (event.type === UserInputEventType.ButtonClickEvent) {
+      await handleSuiButton(id, eventName, context);
     }
     return;
   }

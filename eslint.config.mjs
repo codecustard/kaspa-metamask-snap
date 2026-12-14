@@ -52,11 +52,35 @@ const config = createConfig([
   },
 
   {
-    files: ['**/*.test.ts', '**/*.test.tsx', '**/*.test.js'],
+    files: [
+      '**/*.test.ts',
+      '**/*.test.tsx',
+      '**/*.test.js',
+      '**/__tests__/sui-vectors.ts',
+    ],
     extends: [jest, nodejs],
 
     rules: {
       '@typescript-eslint/unbound-method': 'off',
+    },
+  },
+
+  {
+    // Node scripts that run outside the snap, such as the generator of the
+    // Sui test vectors. They import the official Sui SDK, which is published
+    // as ES modules with an exports map the import resolver cannot follow.
+    files: ['packages/snap/scripts/**/*.mjs'],
+    extends: nodejs,
+
+    languageOptions: {
+      sourceType: 'module',
+    },
+
+    rules: {
+      'import-x/extensions': 'off',
+      'import-x/no-unresolved': 'off',
+      'n/no-process-exit': 'off',
+      'n/no-sync': 'off',
     },
   },
 

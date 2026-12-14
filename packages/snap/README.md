@@ -12,6 +12,7 @@ A MetaMask Snap that provides wallet functionality for the Hoosat Network, enabl
 - **Address Generation**: Get receive addresses with QR codes
 - **Security**: Uses MetaMask's secure entropy for private key generation
 - **Kaspa (experimental)**: A Kaspa wallet (mainnet and testnet-10) with send and receive, kept separate from the Hoosat wallet. See [Kaspa](#kaspa).
+- **Sui (experimental)**: A Sui wallet (mainnet and testnet) that sends and receives SUI, kept separate from the Hoosat and Kaspa wallets. See [Sui](#sui).
 
 ## Installation
 
@@ -183,6 +184,98 @@ const { txId } = await ethereum.request({
 - **Limits**: the fee can never exceed 1 KAS, and at most 0.001 KAS of
   leftover is ever folded into a fee.
 - **Amounts**: integers end to end; no floating point.
+
+## Sui
+
+Sui support is experimental: its transaction bytes, signatures and addresses
+are checked byte for byte against the official Sui SDK, and its queries
+against the network service's published schema, but it has not yet been used
+on a live network. Try it on the testnet first.
+
+- **Address**: derived from the MetaMask seed on Sui's standard Ed25519 path
+  `m/44'/784'/0'/0'/0'`, so the same recovery phrase gives the same address in
+  other Sui wallets. The address is the same on every Sui network.
+- **Networks**: `sui-mainnet` (default) and `sui-testnet`.
+- **What it does**: shows the SUI balance, receives, and sends SUI to one
+  address. That is the only transaction the snap can build or sign.
+- **Not supported yet**: other coins and objects, signing transactions or
+  messages for websites, staking, SUI held as an address balance (shown on the
+  home screen, but only SUI in coin objects can be sent), sending the whole
+  balance in one step.
+
+### `sui_getAddress`, `sui_getBalance`
+
+```javascript
+const { address } = await ethereum.request({
+  method: 'wallet_invokeSnap',
+  params: {
+    snapId: 'npm:hoosnap',
+    request: {
+      method: 'sui_getAddress',
+      params: { network: 'sui-testnet' }, // optional
+    },
+  },
+});
+```
+
+`sui_getBalance` takes the same optional `network` and returns `balance`
+(SUI, as a string) and `balanceMist`.
+
+### `sui_sendTransaction`
+
+`to` (0x and 64 hex characters) and `amount` (SUI, as a decimal string) are
+required; `network` is optional. The user is shown the requesting site,
+network, recipient, amount and the most the network can charge, and must
+approve. If they decline, the request is rejected with the standard "user
+rejected" error (code 4001) and nothing is signed.
+
+```javascript
+const { digest } = await ethereum.request({
+  method: 'wallet_invokeSnap',
+  params: {
+    snapId: 'npm:hoosnap',
+    request: {
+      method: 'sui_sendTransaction',
+      params: {
+        to: '0x...',
+        amount: '1.5',
+        network: 'sui-testnet',
+      },
+    },
+  },
+});
+```
+
+### How Sui sends are kept safe
+
+- **One transaction shape**: the snap writes the transaction bytes itself, and
+  can only write "split this amount from my coins and transfer it to this
+  address". It cannot call a contract, and it never signs bytes a website
+  supplies.
+- **Signatures**: Ed25519 through the audited `@noble/curves` library.
+  Ed25519 signatures are deterministic, so no random nonce is involved, and
+  every signature is verified before it is used.
+- **Keys**: derived when needed and wiped after; never written to snap state.
+  If derivation fails the wallet fails. There is no fallback key.
+- **Approval**: a website's send always shows a confirmation, and the snap's
+  own send screen only sends what its review showed.
+- **Fee limit**: Sui's fee is not known exactly in advance, so the user
+  approves a limit. The network cannot charge more than the gas budget in the
+  signed transaction; that budget is what the confirmation shows, and it can
+  never exceed 0.05 SUI.
+- **Untrusted server**: data from the public GraphQL service is validated, and
+  it cannot redirect a payment. The recipient and amount come from the user
+  and the transaction is built locally. The transaction ID is computed
+  locally too, and a reply about any other transaction is not believed.
+- **Addresses**: Sui addresses have no checksum, so a typo cannot be detected.
+  Only full-length addresses are accepted, the whole address is shown before
+  a send, and system addresses (where coins would be lost) are refused.
+- **Expiry**: a signed transaction is valid for the current epoch and the
+  next one, about a day.
+- **Amounts**: integers end to end; no floating point.
+- **No SDK in the wallet**: the official Sui SDK is used only in tests, to
+  produce the vectors the snap's own code is checked against
+  (`scripts/sui-fixtures.mjs`).
 
 ## Security
 

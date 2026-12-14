@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 /* eslint-disable n/no-sync */
+import { ed25519 } from '@noble/curves/ed25519';
 import { schnorr } from '@noble/curves/secp256k1';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -11,6 +12,8 @@ import {
 } from '../src/kaspa/address';
 import { hexToBytes } from '../src/kaspa/bytes';
 import { onRpcRequest } from '../src/listeners/onRpcRequest';
+import { parseAddress, publicKeyToAddress } from '../src/sui/address';
+import type { SignedTransfer } from '../src/sui/transaction';
 
 // Everything in onRpcRequest can be called by any website the user has
 // connected to the snap. These tests fail if a website can move funds
@@ -40,8 +43,22 @@ jest.mock('../src/kaspa/wallet', () => ({
   withKaspaPrivateKey: jest.fn(),
 }));
 
+jest.mock('../src/sui/client', () => ({
+  getBalance: jest.fn(),
+  getCoins: jest.fn(),
+  getGasInfo: jest.fn(),
+  submitTransaction: jest.fn(),
+}));
+
+jest.mock('../src/sui/wallet', () => ({
+  getSuiAccount: jest.fn(),
+  withSuiPrivateKey: jest.fn(),
+}));
+
 const kaspaClient = require('../src/kaspa/client');
 const kaspaWallet = require('../src/kaspa/wallet');
+const suiClient = require('../src/sui/client');
+const suiWallet = require('../src/sui/wallet');
 const mockClient = require('../src/util/client').client;
 const mockGetWallet = require('../src/util/wallet').getWallet;
 
@@ -65,12 +82,21 @@ const KASPA_TESTNET_RECIPIENT = encodeAddress(
   KASPA_RECIPIENT_KEY,
 );
 
+const SUI_KEY = hexToBytes('33'.repeat(32));
+const SUI_PUBLIC_KEY = ed25519.getPublicKey(SUI_KEY);
+const SUI_ADDRESS = publicKeyToAddress(SUI_PUBLIC_KEY);
+const SUI_RECIPIENT = publicKeyToAddress(
+  ed25519.getPublicKey(hexToBytes('44'.repeat(32))),
+);
+
 // Requests that are valid for each network, so that every method gets far
 // enough to try to send if nothing stops it.
 const VALID_REQUESTS = [
   { to: RECIPIENT, amount: '1', address: RECIPIENT },
   { to: KASPA_RECIPIENT, amount: '1' },
   { to: KASPA_TESTNET_RECIPIENT, amount: '1', network: 'kaspa-testnet-10' },
+  { to: SUI_RECIPIENT, amount: '1' },
+  { to: SUI_RECIPIENT, amount: '1', network: 'sui-testnet' },
 ];
 
 const call = async (method: string, params?: unknown, origin = SITE) =>
@@ -142,12 +168,38 @@ describe('dapp-facing RPC guard', () => {
     kaspaClient.getFeerate.mockResolvedValue(1n);
     kaspaClient.getBalance.mockResolvedValue(10_000_000_000n);
     kaspaClient.submitTransaction.mockResolvedValue('ef'.repeat(32));
+
+    suiWallet.getSuiAccount.mockImplementation(async () => ({
+      address: SUI_ADDRESS,
+      addressBytes: parseAddress(SUI_ADDRESS),
+      publicKey: SUI_PUBLIC_KEY,
+    }));
+    suiWallet.withSuiPrivateKey.mockImplementation(async (use: any) =>
+      use(Uint8Array.from(SUI_KEY)),
+    );
+    suiClient.getCoins.mockImplementation(async () => [
+      {
+        objectId: hexToBytes('cd'.repeat(32)),
+        version: 42n,
+        digest: '3AUv5EN1jquLGgbeHFajYzREJnrWCC97rRGCz43Ueb9k',
+        balance: 100_000_000_000n,
+      },
+    ]);
+    suiClient.getGasInfo.mockResolvedValue({ epoch: 500n, gasPrice: 750n });
+    suiClient.getBalance.mockResolvedValue({
+      total: 100_000_000_000n,
+      inCoins: 100_000_000_000n,
+    });
+    suiClient.submitTransaction.mockImplementation(
+      async (_network: unknown, signed: SignedTransfer) => signed.digest,
+    );
   });
 
   it('finds the RPC methods in the handler', () => {
     expect(rpcMethods).toContain('sendTransaction');
     expect(rpcMethods).toContain('kaspa_sendTransaction');
-    expect(rpcMethods.length).toBeGreaterThanOrEqual(8);
+    expect(rpcMethods).toContain('sui_sendTransaction');
+    expect(rpcMethods.length).toBeGreaterThanOrEqual(11);
   });
 
   it.each(rpcMethods)(
@@ -166,6 +218,8 @@ describe('dapp-facing RPC guard', () => {
 
       expect(mockClient.submitTransaction).not.toHaveBeenCalled();
       expect(kaspaClient.submitTransaction).not.toHaveBeenCalled();
+      expect(suiClient.submitTransaction).not.toHaveBeenCalled();
+      expect(suiWallet.withSuiPrivateKey).not.toHaveBeenCalled();
     },
   );
 
@@ -180,6 +234,10 @@ describe('dapp-facing RPC guard', () => {
     await call('kaspa_sendTransaction', VALID_REQUESTS[1]);
     await call('kaspa_sendTransaction', VALID_REQUESTS[2]);
     expect(kaspaClient.submitTransaction).toHaveBeenCalledTimes(2);
+
+    await call('sui_sendTransaction', VALID_REQUESTS[3]);
+    await call('sui_sendTransaction', VALID_REQUESTS[4]);
+    expect(suiClient.submitTransaction).toHaveBeenCalledTimes(2);
   });
 
   describe('sendTransaction', () => {

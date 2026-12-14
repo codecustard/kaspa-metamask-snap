@@ -7,7 +7,7 @@
     "url": "https://github.com/codecustard/kaspa-metamask-snap.git"
   },
   "source": {
-    "shasum": "BGIwPf1vfFRX9u9oooge3JTIPjZfie+qdRqNcrsAGHU=",
+    "shasum": "kCnHQGJBVNKZdyZDb3BY7haCw/H4DGDnRagtEch6420=",
     "location": {
       "npm": {
         "filePath": "dist/bundle.js",
@@ -28,6 +28,10 @@
       {
         "path": ["m", "44'", "111111'"],
         "curve": "secp256k1"
+      },
+      {
+        "path": ["m", "44'", "784'"],
+        "curve": "ed25519"
       }
     ],
     "endowment:network-access": {},

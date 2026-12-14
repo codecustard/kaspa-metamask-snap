@@ -81,6 +81,7 @@ export function home(props: HomeProps) {
         </Box>
 
         <Button name="kaspaHome">Switch to Kaspa wallet</Button>
+        <Button name="suiHome">Switch to Sui wallet</Button>
         <Box direction="horizontal" alignment="space-between">
           <Heading size="md">Recent Transactions</Heading>
           <Button name="viewAllTransactions" variant="primary">
