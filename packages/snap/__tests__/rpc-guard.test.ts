@@ -1,8 +1,15 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 /* eslint-disable n/no-sync */
+import { schnorr } from '@noble/curves/secp256k1';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
+import {
+  AddressVersion,
+  encodeAddress,
+  schnorrScriptPublicKey,
+} from '../src/kaspa/address';
+import { hexToBytes } from '../src/kaspa/bytes';
 import { onRpcRequest } from '../src/listeners/onRpcRequest';
 
 // Everything in onRpcRequest can be called by any website the user has
@@ -21,6 +28,20 @@ jest.mock('../src/util/wallet', () => ({
   getWallet: jest.fn(),
 }));
 
+jest.mock('../src/kaspa/client', () => ({
+  getUtxos: jest.fn(),
+  getBalance: jest.fn(),
+  getFeerate: jest.fn(),
+  submitTransaction: jest.fn(),
+}));
+
+jest.mock('../src/kaspa/wallet', () => ({
+  getKaspaAccount: jest.fn(),
+  withKaspaPrivateKey: jest.fn(),
+}));
+
+const kaspaClient = require('../src/kaspa/client');
+const kaspaWallet = require('../src/kaspa/wallet');
 const mockClient = require('../src/util/client').client;
 const mockGetWallet = require('../src/util/wallet').getWallet;
 
@@ -28,6 +49,29 @@ const snapRequest = (global as any).snap.request as jest.Mock;
 
 const SITE = 'https://some-site.example';
 const RECIPIENT = 'hoosat:qr9876543210fedcba9876543210fedcba98765432';
+
+const KASPA_KEY = hexToBytes('11'.repeat(32));
+const KASPA_PUBLIC_KEY = schnorr.getPublicKey(KASPA_KEY);
+const KASPA_SCRIPT = schnorrScriptPublicKey(KASPA_PUBLIC_KEY);
+const KASPA_RECIPIENT_KEY = schnorr.getPublicKey(hexToBytes('22'.repeat(32)));
+const KASPA_RECIPIENT = encodeAddress(
+  'kaspa',
+  AddressVersion.PubKey,
+  KASPA_RECIPIENT_KEY,
+);
+const KASPA_TESTNET_RECIPIENT = encodeAddress(
+  'kaspatest',
+  AddressVersion.PubKey,
+  KASPA_RECIPIENT_KEY,
+);
+
+// Requests that are valid for each network, so that every method gets far
+// enough to try to send if nothing stops it.
+const VALID_REQUESTS = [
+  { to: RECIPIENT, amount: '1', address: RECIPIENT },
+  { to: KASPA_RECIPIENT, amount: '1' },
+  { to: KASPA_TESTNET_RECIPIENT, amount: '1', network: 'kaspa-testnet-10' },
+];
 
 const call = async (method: string, params?: unknown, origin = SITE) =>
   onRpcRequest({
@@ -74,11 +118,36 @@ describe('dapp-facing RPC guard', () => {
     mockClient.submitTransaction.mockResolvedValue({
       transactionId: 'submitted-tx-id',
     });
+
+    kaspaWallet.getKaspaAccount.mockImplementation(async (network: any) => ({
+      address: encodeAddress(
+        network.prefix,
+        AddressVersion.PubKey,
+        KASPA_PUBLIC_KEY,
+      ),
+      publicKey: KASPA_PUBLIC_KEY,
+      script: KASPA_SCRIPT,
+    }));
+    kaspaWallet.withKaspaPrivateKey.mockImplementation(async (use: any) =>
+      use(Uint8Array.from(KASPA_KEY)),
+    );
+    kaspaClient.getUtxos.mockImplementation(async () => [
+      {
+        outpoint: { transactionId: 'cd'.repeat(32), index: 0 },
+        amount: 10_000_000_000n,
+        scriptPublicKey: KASPA_SCRIPT,
+        isCoinbase: false,
+      },
+    ]);
+    kaspaClient.getFeerate.mockResolvedValue(1n);
+    kaspaClient.getBalance.mockResolvedValue(10_000_000_000n);
+    kaspaClient.submitTransaction.mockResolvedValue('ef'.repeat(32));
   });
 
   it('finds the RPC methods in the handler', () => {
     expect(rpcMethods).toContain('sendTransaction');
-    expect(rpcMethods.length).toBeGreaterThanOrEqual(5);
+    expect(rpcMethods).toContain('kaspa_sendTransaction');
+    expect(rpcMethods.length).toBeGreaterThanOrEqual(8);
   });
 
   it.each(rpcMethods)(
@@ -87,15 +156,31 @@ describe('dapp-facing RPC guard', () => {
       // Any dialog the snap shows is declined.
       snapRequest.mockResolvedValue(false);
 
-      try {
-        await call(method, { to: RECIPIENT, amount: '1', address: RECIPIENT });
-      } catch {
-        // Rejecting is fine; sending is not.
+      for (const params of VALID_REQUESTS) {
+        try {
+          await call(method, params);
+        } catch {
+          // Rejecting is fine; sending is not.
+        }
       }
 
       expect(mockClient.submitTransaction).not.toHaveBeenCalled();
+      expect(kaspaClient.submitTransaction).not.toHaveBeenCalled();
     },
   );
+
+  it('the guard requests really would send if approved', async () => {
+    // Proves the test above is not passing only because its requests are
+    // invalid: with approval, each send method submits.
+    snapRequest.mockResolvedValue(true);
+
+    await call('sendTransaction', VALID_REQUESTS[0]);
+    expect(mockClient.submitTransaction).toHaveBeenCalledTimes(1);
+
+    await call('kaspa_sendTransaction', VALID_REQUESTS[1]);
+    await call('kaspa_sendTransaction', VALID_REQUESTS[2]);
+    expect(kaspaClient.submitTransaction).toHaveBeenCalledTimes(2);
+  });
 
   describe('sendTransaction', () => {
     it('shows who is asking, the recipient and the amount, then sends on approval', async () => {

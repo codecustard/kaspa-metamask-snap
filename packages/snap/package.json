@@ -28,7 +28,10 @@
     "test": "jest"
   },
   "dependencies": {
+    "@metamask/key-tree": "10.1.1",
     "@metamask/snaps-sdk": "~9.3.0",
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.0",
     "hoosat-sdk-web": "^0.1.5"
   },
   "devDependencies": {

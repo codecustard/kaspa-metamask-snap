@@ -1,6 +1,11 @@
 import type { OnRpcRequestHandler } from '@metamask/snaps-sdk';
 
 import {
+  kaspaGetAddress,
+  kaspaGetBalance,
+  requestKaspaSend,
+} from '../kaspa/rpc';
+import {
   getBalance,
   requestSendTransaction,
   generateAddress,
@@ -9,8 +14,8 @@ import {
 } from '../rpc';
 
 // Every method here can be called by any connected website. A method that
-// moves funds or changes wallet state must ask the user first (see
-// requestSendTransaction); __tests__/rpc-guard.test.ts enforces this.
+// moves funds must ask the user first (see requestSendTransaction and
+// requestKaspaSend); __tests__/rpc-guard.test.ts enforces this.
 export const onRpcRequest: OnRpcRequestHandler = async ({
   origin,
   request,
@@ -32,6 +37,15 @@ export const onRpcRequest: OnRpcRequestHandler = async ({
 
     case 'generateAddress':
       return await generateAddress();
+
+    case 'kaspa_getAddress':
+      return await kaspaGetAddress(params);
+
+    case 'kaspa_getBalance':
+      return await kaspaGetBalance(params);
+
+    case 'kaspa_sendTransaction':
+      return await requestKaspaSend(origin, params);
 
     default:
       throw new Error('Method not found in the snap onRpcRequest.');
